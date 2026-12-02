@@ -506,7 +506,7 @@ export class TaskWorkerService implements OnModuleInit {
       await this.report(task, { type: 'pr-opened', prUrl, remaining: steps.length - 1 });
     await this.advance(task, prUrl);
   }
-  /** Approved, the card moves on; with changes, it goes back to whoever owned it before. */
+  /** The review's outcome goes to the source (move, or back to whoever owned the card before). */
   private async reviewDone(task: Task) {
     const review = task.result?.mrReview as MergeRequestReview | undefined;
     if (!review) return;

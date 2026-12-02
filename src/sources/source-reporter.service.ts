@@ -147,9 +147,12 @@ export class SourceReporter {
     key: string,
     event: SourceEvent,
   ): Promise<void> {
+    // With changes, or approved where the source names no column to move it to (it stays, and
+    // its owner takes it on from there: merge, then the next step), the card goes back to whoever
+    // owned it before the reviewer took it.
     if (
       event.type === 'reviewed' &&
-      !event.approved &&
+      (!event.approved || !source.review?.approved) &&
       event.previousOwner &&
       source.review?.reviewer
     ) {

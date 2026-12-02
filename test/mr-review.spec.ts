@@ -114,6 +114,34 @@ test('approved, the card moves on; with changes, it goes back to its previous ow
   await new TestReporter().report(tenant, item, { type: 'reviewed', approved: false });
   expect(assign).toHaveBeenCalledTimes(1);
 });
+test('approved with no column to move to, the card stays and goes back to its previous owner', async () => {
+  const move = jest.fn(async () => {});
+  const assign = jest.fn(async () => {});
+  class TestReporter extends SourceReporter {
+    protected businessmap() {
+      return { move, assign } as unknown as BusinessmapClient;
+    }
+  }
+  const tenant = {
+    id: 'acme',
+    sources: [
+      {
+        id: 'board',
+        type: 'businessmap',
+        moves: {},
+        review: { columns: [10], owners: [], reviewer: 291 },
+      },
+    ],
+  } as unknown as Tenant;
+  const item = { source: 'board', externalKey: '49560' };
+  await new TestReporter().report(tenant, item, {
+    type: 'reviewed',
+    approved: true,
+    previousOwner: 294,
+  });
+  expect(move).not.toHaveBeenCalled();
+  expect(assign.mock.calls).toEqual([[49560, 294]]);
+});
 
 describe('review columns of a Businessmap source', () => {
   let db: DataSource;
