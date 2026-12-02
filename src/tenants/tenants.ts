@@ -243,9 +243,8 @@ const businessmapSource = z
      * the card moves to `approved`; with adjustments it stays, and a new commit on the MR is
      * reviewed again. With reviewer, a card is reviewed only once that user took it (the card's
      * owner; the board's history records it), never one that was always theirs, and with
-     * changes it goes back to the owner it had before. Approved without `approved`, it stays in
-     * the column too and goes back to that owner, who carries it on (merge first, then the
-     * next column).
+     * either outcome it goes back to the owner it had before (approved, it also moves to
+     * `approved`; without `approved` it stays in the column).
      */
     review: z
       .object({

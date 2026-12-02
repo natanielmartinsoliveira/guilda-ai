@@ -78,7 +78,7 @@ test('the comment: the verdict, the problems when there are, the tests, the comm
   expect(changes).toContain('**Problemas:**\n1. a.ts:3 — x — y');
   expect(changes).toContain('não rodaram, porque a preparação das dependências falhou');
 });
-test('approved, the card moves on; with changes, it goes back to its previous owner', async () => {
+test('approved, the card moves on; either way, it goes back to its previous owner', async () => {
   const move = jest.fn(async () => {});
   const assign = jest.fn(async () => {});
   class TestReporter extends SourceReporter {
@@ -109,10 +109,13 @@ test('approved, the card moves on; with changes, it goes back to its previous ow
     previousOwner: 294,
   });
   expect(move.mock.calls).toEqual([[49560, 11]]);
-  expect(assign.mock.calls).toEqual([[49560, 294]]);
+  expect(assign.mock.calls).toEqual([
+    [49560, 294],
+    [49560, 294],
+  ]);
   // a card nobody owned before stays with the reviewer
   await new TestReporter().report(tenant, item, { type: 'reviewed', approved: false });
-  expect(assign).toHaveBeenCalledTimes(1);
+  expect(assign).toHaveBeenCalledTimes(2);
 });
 test('approved with no column to move to, the card stays and goes back to its previous owner', async () => {
   const move = jest.fn(async () => {});

@@ -147,15 +147,10 @@ export class SourceReporter {
     key: string,
     event: SourceEvent,
   ): Promise<void> {
-    // With changes, or approved where the source names no column to move it to (it stays, and
-    // its owner takes it on from there: merge, then the next step), the card goes back to whoever
-    // owned it before the reviewer took it.
-    if (
-      event.type === 'reviewed' &&
-      (!event.approved || !source.review?.approved) &&
-      event.previousOwner &&
-      source.review?.reviewer
-    ) {
+    // After a review the card goes back to whoever owned it before the reviewer took it, whatever
+    // the outcome: with changes it stays in the review column; approved, it also moves to
+    // `approved` when the source names one.
+    if (event.type === 'reviewed' && event.previousOwner && source.review?.reviewer) {
       try {
         await this.businessmap(source).assign(Number(key), event.previousOwner);
       } catch (error) {
@@ -166,7 +161,6 @@ export class SourceReporter {
           error: error instanceof Error ? error.message : String(error),
         });
       }
-      return;
     }
     const column =
       event.type === 'phase'
