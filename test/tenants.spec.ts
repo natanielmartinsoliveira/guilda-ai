@@ -167,3 +167,54 @@ test('quality: lint, typecheck and coverage; a coverage pattern needs a group fo
     ),
   ).toThrow(/minimum/);
 });
+describe('a company with a coder workspace', () => {
+  const coder = (credentials: string, providers = '[claude, codex, gemini]') => `
+tenants:
+  - id: initrode
+    name: Initrode
+    git: { authorName: Bot, authorEmail: bot@initrode.test }
+    ai:
+      providers: ${providers}
+      credentials:
+${credentials}
+    hosts:
+      - id: gl
+        type: gitlab
+        baseUrl: 'https://git.initrode.test'
+        sshUrl: 'ssh://git@git.initrode.test:2244'
+        sshHostKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ6Qu28QWqdICJ9+6XsK9T9aOdvq4hWpkTygWkNrh2lo'
+        token: tok
+    projects:
+      - id: api
+        host: gl
+        repository: initrode/api
+        test: [npm, test]
+        workspace: { type: coder, url: 'https://coder.initrode.test', name: ws, root: /root/ai }
+`;
+  test('runs claude, codex and gemini logged in inside it, none of them with a key from here', () => {
+    const [t] = loadTenants(
+      coder(
+        [
+          '        - { id: corp, provider: claude }',
+          '        - { id: chatgpt, provider: codex }',
+          '        - { id: studio, provider: gemini, model: gemini-2.5-pro }',
+        ].join('\n'),
+      ),
+      {},
+    );
+    expect(t.ai.credentials.map((c) => c.provider)).toEqual(['claude', 'codex', 'gemini']);
+  });
+  test('refuses a key declared here: it would travel into the workspace', () => {
+    expect(() =>
+      loadTenants(coder('        - { id: studio, provider: gemini, model: m, apiKey: k }'), {}),
+    ).toThrow('only uses claude, codex, gemini logged in inside the workspace (no apiKey)');
+  });
+  test('refuses openrouter, which only works with a key', () => {
+    expect(() =>
+      loadTenants(
+        coder('        - { id: or, provider: openrouter, model: m, apiKey: k }', '[openrouter]'),
+        {},
+      ),
+    ).toThrow('a company with a coder workspace only uses');
+  });
+});

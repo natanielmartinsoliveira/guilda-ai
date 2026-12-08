@@ -50,14 +50,21 @@ test('the tasks root may sit inside the protected folder (its task copies are sk
     protect: ['/workspaces'],
   });
 });
-test('coder refuses credentials other than claude without apiKey', () => {
+test('coder takes claude, codex and gemini logged in there, never a key nor openrouter', () => {
   const codex = yaml()
     .replace('providers: [claude]', 'providers: [claude, codex]')
     .replace(
       '[{ id: corp, provider: claude }]',
       '[{ id: corp, provider: claude }, { id: gpt, provider: codex }]',
     );
-  expect(() => loadTenants(codex)).toThrow(/gpt.*claude/);
+  expect(loadTenants(codex)[0].ai.credentials.map((c) => c.id)).toEqual(['corp', 'gpt']);
+  const openrouter = yaml()
+    .replace('providers: [claude]', 'providers: [claude, openrouter]')
+    .replace(
+      '[{ id: corp, provider: claude }]',
+      '[{ id: corp, provider: claude }, { id: or, provider: openrouter, model: m, apiKey: k }]',
+    );
+  expect(() => loadTenants(openrouter)).toThrow(/"or".*claude, codex, gemini/);
   const key = yaml().replace(
     '{ id: corp, provider: claude }',
     '{ id: corp, provider: claude, apiKey: k }',

@@ -13,9 +13,10 @@ const HARNESS_INSTRUCTIONS = '/home/agent/harness-instructions.md';
 import { ProcessRunnerService } from './process-runner.service';
 import { SandboxService } from './sandbox.service';
 import { config, TaskError } from '../config';
-import { changedRepositories, CoderWorkspace } from '../workspaces/coder-workspace';
+import type { CoderWorkspace } from '../workspaces/coder-workspace';
 import { shellQuote } from '../workspaces/shell';
 import { ensurePlugins } from './claude-plugins';
+import { guardedRemoteRun, requireWorkspaceLogin } from './remote-agent';
 const REQUIRED = ['--print', '--output-format', '--permission-mode'];
 @Injectable()
 export class ClaudeProvider implements AgentProvider {
@@ -150,26 +151,15 @@ export class ClaudeProvider implements AgentProvider {
       throw new TaskError(
         `Claude do workspace ${ws.cfg.name} sem as opções não interativas; confira claude --help`,
       );
-    const login = await ws.run(['sh', '-c', 'test -s "$HOME/.claude/.credentials.json"'], {
-      ...base,
-      agent: 'login-check',
-    });
-    if (!login.success)
-      throw new TaskError(
-        `Claude sem login no workspace ${ws.cfg.name}: abra o terminal do workspace, rode claude e /login com a conta da empresa`,
-        false,
-      );
+    await requireWorkspaceLogin(
+      ws,
+      input,
+      'claude',
+      'test -s "$HOME/.claude/.credentials.json"',
+      `Claude sem login no workspace ${ws.cfg.name}: abra o terminal do workspace, rode claude e /login com a conta da empresa`,
+    );
     await ensurePlugins(ws, ws.cfg.plugins ?? [], input.taskId);
     if (input.attachments) await ws.upload(input.attachments.dir, '.ai-dev-team/attachments');
-    const own = async () =>
-      (
-        await ws.run(
-          ['sh', '-c', 'git rev-parse HEAD; GIT_OPTIONAL_LOCKS=0 git status --porcelain | sha1sum'],
-          { taskId: input.taskId, agent: 'readonly-check', timeoutMs: 60000 },
-        )
-      ).stdout;
-    const before = await ws.protectSnapshot(input.taskId);
-    const ownBefore = input.readOnly ? await own() : undefined;
     // The company's own harness: the repository's CLAUDE.md, skills, commands and enabled
     // plugins, as when its developers use Claude in that workspace.
     const flags = this.flags(
@@ -183,36 +173,27 @@ export class ClaudeProvider implements AgentProvider {
     const dirs = (help.stdout.includes('--add-dir') ? (input.addDirs ?? []) : []).map((d) =>
       d.startsWith('~/') ? `"$HOME"/${shellQuote(d.slice(2))}` : shellQuote(d),
     );
-    const result = await ws.run(
-      dirs.length
-        ? [
-            'sh',
-            '-c',
-            `exec claude ${dirs.map((d) => `--add-dir ${d}`).join(' ')} "$@"`,
-            'sh',
-            ...flags,
-          ]
-        : ['claude', ...flags],
-      {
-        taskId: input.taskId,
-        agent: input.role ?? 'coder',
-        provider: 'claude',
-        timeoutMs: input.timeoutMs,
-        input: input.prompt,
-        env: input.env,
-      },
+    const result = await guardedRemoteRun(ws, input, () =>
+      ws.run(
+        dirs.length
+          ? [
+              'sh',
+              '-c',
+              `exec claude ${dirs.map((d) => `--add-dir ${d}`).join(' ')} "$@"`,
+              'sh',
+              ...flags,
+            ]
+          : ['claude', ...flags],
+        {
+          taskId: input.taskId,
+          agent: input.role ?? 'coder',
+          provider: 'claude',
+          timeoutMs: input.timeoutMs,
+          input: input.prompt,
+          env: input.env,
+        },
+      ),
     );
-    const changed = changedRepositories(before, await ws.protectSnapshot(input.taskId));
-    if (changed.length)
-      throw new TaskError(
-        `O agente alterou repositórios fora da pasta da tarefa: ${changed.join(', ')}. Se foi você editando no VS Code ao mesmo tempo, repita a tarefa. Nada foi desfeito.`,
-        false,
-      );
-    if (ownBefore !== undefined && ownBefore !== (await own()))
-      throw new TaskError(
-        'Execução somente leitura (revisor/planejador) alterou a pasta da tarefa',
-        false,
-      );
     return this.parse(result);
   }
   private parse(result: AgentResult): AgentResult {

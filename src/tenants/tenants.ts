@@ -545,6 +545,8 @@ const project = z
  * model. gemini: the Gemini CLI with a Google AI Studio key; requires apiKey and model.
  */
 const provider = z.enum(['codex', 'claude', 'openrouter', 'gemini']);
+/** CLIs that run inside a coder workspace, each with the login stored there. */
+const CODER_PROVIDERS: readonly z.infer<typeof provider>[] = ['claude', 'codex', 'gemini'];
 const minutes = z.number().int().positive();
 const modelName = z.string().regex(/^[A-Za-z0-9._:/-]+$/, 'model id');
 /** Reasoning effort: Claude --effort; Codex model_reasoning_effort (max → xhigh). */
@@ -672,10 +674,15 @@ const tenant = z
   })
   .superRefine((t, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: 'custom', message });
+    const coder = t.projects.some((p) => p.workspace.type === 'coder');
     for (const c of t.ai.credentials) {
       if (!t.ai.providers.includes(c.provider))
         issue(`credential "${c.id}" uses provider "${c.provider}", not in ai.providers`);
-      if ((c.provider === 'openrouter' || c.provider === 'gemini') && (!c.apiKey || !c.model))
+      // In a coder workspace the key lives there ($HOME/.gemini), so none is declared here.
+      if (
+        (c.provider === 'openrouter' || (c.provider === 'gemini' && !coder)) &&
+        (!c.apiKey || !c.model)
+      )
         issue(`credential "${c.id}": ${c.provider} requires apiKey and model`);
     }
     for (const [role, entries] of Object.entries(t.ai.roles))
@@ -727,12 +734,13 @@ const tenant = z
     for (const p of t.projects)
       if (p.workspace.type === 'coder' && t.hosts.find((h) => h.id === p.host)?.type !== 'gitlab')
         issue(`project "${p.id}": a coder workspace only works with a gitlab host (ssh)`);
-    // The agent runs inside the workspace with the login stored there: nothing is mounted.
-    if (t.projects.some((p) => p.workspace.type === 'coder')) {
+    // The agent runs inside the workspace with the login (or key) stored there: nothing is
+    // mounted, and no key travels from here.
+    if (coder) {
       for (const c of t.ai.credentials)
-        if (c.provider !== 'claude' || c.apiKey)
+        if (!CODER_PROVIDERS.includes(c.provider) || c.apiKey)
           issue(
-            `credential "${c.id}": a company with a coder workspace only uses claude logged in inside the workspace (no apiKey)`,
+            `credential "${c.id}": a company with a coder workspace only uses ${CODER_PROVIDERS.join(', ')} logged in inside the workspace (no apiKey)`,
           );
       if (t.harness) issue('harness is not supported with a coder workspace yet');
     }
